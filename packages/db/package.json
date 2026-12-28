@@ -8,7 +8,8 @@
     "test": "node --test src/__tests__/**/*.test.js"
   },
   "dependencies": {
-    "@youpi/common": "*"
+    "@youpi/common": "*",
+    "libsql": "^0.5.29"
   },
   "devDependencies": {
     "@youpi/core": "*"

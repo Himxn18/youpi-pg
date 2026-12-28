@@ -1,0 +1,15 @@
+{
+  "name": "@youpi/ez-server",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "dependencies": {
+    "libsql": "^0.5.29",
+    "nodemailer": "^11.4.1",
+    "pdfkit": "0.17.2",
+    "qrcode": "^1.5.4"
+  },
+  "scripts": {
+    "test": "node test.js"
+  }
+}

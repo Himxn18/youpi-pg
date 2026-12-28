@@ -1,34 +1,38 @@
-
 services:
   - type: web
-    name: youpi-pg-demo
+    name: esplendidez-backend
     runtime: node
     plan: free
-    buildCommand: npm ci
-    startCommand: node scripts/start-render-demo.js
+    buildCommand: npm install --no-audit --no-fund
+    startCommand: npm run start:cloud
     healthCheckPath: /health
 
     envVars:
       - key: NODE_VERSION
-        value: 24.22.1
-
+        value: "24"
       - key: NODE_ENV
-        value: production
-
-      - key: YOUPI_BIND_HOST
-        value: 0.0.0.0
-
-      - key: USE_SQLITE_FALLBACK
-        value: "true"
-
-      - key: ENCRYPTION_MASTER_KEY
-        generateValue: true
-
-      - key: JWT_SECRET
-        generateValue: true
-
-      - key: YOUPI_ALLOW_DEV_TOOLS
-        value: "false"
-
+        value: development
       - key: YOUPI_EXPOSE_DEV_OTP
-        value: "false"
+        value: "true"
+      - key: YOUPI_PAYMENT_METHOD
+        value: MANUAL_UPI
+      - key: YOUPI_MERCHANT_ID
+        value: 00000000-0000-0000-0000-000000000001
+      - key: DEFAULT_APP_NAME
+        value: ESPLENDIDEZ '27
+      - key: DEFAULT_MERCHANT_NAME
+        value: ESPLENDIDEZ '27
+      - key: DEFAULT_PAYEE_VPA
+        value: 9394692830@okbizaxis
+      - key: DEFAULT_PAYEE_NAME
+        value: Abhi Classes
+      - key: FEST_DATES
+        value: 21-23 Jan, 2027
+      - key: FEST_VENUE
+        value: Department of Engineering & Technology, USTM
+      - key: ADMIN_USER
+        value: organiser
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"

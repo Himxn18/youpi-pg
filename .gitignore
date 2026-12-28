@@ -37,11 +37,14 @@ local.properties
 
 # Databases and Local State
 data/*.sqlite*
+**/data/*.sqlite*
 data/*.db*
+**/data/*.db*
 data/browser-sessions/
 data/berry_auth/
 data/test_berry_auth/
 data/backups/
+**/data/backups/
 data/*.json
 !data/.gitkeep
 data/.secrets/

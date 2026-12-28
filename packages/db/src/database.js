@@ -1,8 +1,21 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations } from './migrate.js';
+
+const require = createRequire(import.meta.url);
+const cleanRow = (row) => {
+  if (!row || typeof row !== 'object' || !Object.hasOwn(row, '_metadata')) return row;
+  const { _metadata, ...rest } = row;
+  return rest;
+};
+const normalizeTursoUrl = (raw) => {
+  const s = String(raw || '').trim();
+  return s ? s.replace(/^https?:\/\//i, 'libsql://') : '';
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,18 +68,27 @@ export class Database {
    * @param {{ dbPath?: string, inMemory?: boolean, autoMigrate?: boolean }} [options={}]
    */
   constructor(options = {}) {
-    if (options.inMemory) {
-      this.db = new DatabaseSync(':memory:');
+    const opts = typeof options === 'string' ? { dbPath: options } : (options || {});
+    const syncUrl = !opts.inMemory
+      ? normalizeTursoUrl(opts.syncUrl || process.env.YOUPI_TURSO_DATABASE_URL || process.env.TURSO_YOUPI_URL || '')
+      : '';
+    this._isTurso = Boolean(syncUrl);
+    this._isLibsql = Boolean(opts.forceLibsql || process.env.USE_LIBSQL === '1' || syncUrl);
+
+    if (opts.inMemory) {
+      this.db = this._isLibsql ? new (require('libsql'))(':memory:') : new DatabaseSync(':memory:');
     } else {
       let dbPath;
-      if (options.dbPath) {
-        dbPath = path.isAbsolute(options.dbPath)
-          ? options.dbPath
-          : path.resolve(process.cwd(), options.dbPath);
+      if (opts.dbPath) {
+        dbPath = path.isAbsolute(opts.dbPath)
+          ? opts.dbPath
+          : path.resolve(process.cwd(), opts.dbPath);
       } else if (process.env.SQLITE_DB_PATH) {
         dbPath = path.isAbsolute(process.env.SQLITE_DB_PATH)
           ? process.env.SQLITE_DB_PATH
           : path.resolve(repoRoot, process.env.SQLITE_DB_PATH);
+      } else if (syncUrl) {
+        dbPath = path.join(os.tmpdir(), 'youpi_pg_turso.sqlite');
       } else {
         dbPath = path.resolve(repoRoot, 'data/youpi_pg.sqlite');
       }
@@ -74,18 +96,36 @@ export class Database {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      this.db = new DatabaseSync(dbPath);
+      if (this._isLibsql) {
+        const LibSQL = require('libsql');
+        this.db = new LibSQL(
+          dbPath,
+          syncUrl
+            ? {
+                syncUrl,
+                authToken: String(opts.authToken || process.env.YOUPI_TURSO_AUTH_TOKEN || process.env.TURSO_YOUPI_TOKEN || '').trim(),
+                readYourWrites: true,
+                syncPeriod: 30,
+              }
+            : undefined
+        );
+        if (syncUrl) this.db.sync();
+      } else {
+        this.db = new DatabaseSync(dbPath);
+      }
     }
 
     // Enable foreign keys, busy timeout, and WAL mode for maximum concurrency and integrity
-    this.db.exec('PRAGMA foreign_keys = ON;');
-    this.db.exec('PRAGMA busy_timeout = 5000;');
-    try {
-      this.db.exec('PRAGMA journal_mode = WAL;');
-    } catch {}
+    try { this.db.exec('PRAGMA foreign_keys = ON;'); } catch {}
+    try { this.db.exec('PRAGMA busy_timeout = 5000;'); } catch {}
+    if (!this._isTurso) {
+      try {
+        this.db.exec('PRAGMA journal_mode = WAL;');
+      } catch {}
+    }
 
     // Auto-initialize SQLite on first boot if core tables do not exist
-    if (!options.inMemory && options.autoMigrate !== false) {
+    if (!opts.inMemory && opts.autoMigrate !== false) {
       ensureDatabaseInitialized(this);
     }
   }
@@ -108,7 +148,9 @@ export class Database {
   execute(sql, params = []) {
     const normalized = this.normalizeSql(sql);
     const stmt = this.db.prepare(normalized);
-    return stmt.run(...params);
+    if (!this._isLibsql) return stmt.run(...params);
+    const args = Array.isArray(params) ? params : params == null ? [] : [params];
+    return stmt.run(args);
   }
 
   run(sql, params = []) {
@@ -124,7 +166,9 @@ export class Database {
   query(sql, params = []) {
     const normalized = this.normalizeSql(sql);
     const stmt = this.db.prepare(normalized);
-    return stmt.all(...params);
+    if (!this._isLibsql) return stmt.all(...params);
+    const args = Array.isArray(params) ? params : params == null ? [] : [params];
+    return stmt.all(args).map(cleanRow);
   }
 
   /**
@@ -136,8 +180,16 @@ export class Database {
   queryOne(sql, params = []) {
     const normalized = this.normalizeSql(sql);
     const stmt = this.db.prepare(normalized);
-    const res = stmt.get(...params);
+    const res = this._isLibsql
+      ? cleanRow(stmt.get(Array.isArray(params) ? params : params == null ? [] : [params]))
+      : stmt.get(...params);
     return res !== undefined ? res : null;
+  }
+
+  sync() {
+    if (this._isLibsql && typeof this.db.sync === 'function') {
+      return this.db.sync();
+    }
   }
 
   /**
